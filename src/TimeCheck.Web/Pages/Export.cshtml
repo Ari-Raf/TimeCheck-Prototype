@@ -1,0 +1,171 @@
+@page
+@using TimeCheck.Web.Shared
+@model ExportModel
+@{
+    ViewData["Title"] = "Export";
+    var fromText = Model.From == null ? "" : Display.IsoDate(Model.From.Value);
+    var toText = Model.To == null ? "" : Display.IsoDate(Model.To.Value);
+}
+
+<div class="d-flex flex-wrap align-items-end gap-3 mb-2">
+    <div class="me-auto">
+        <h1 class="mb-0">Export</h1>
+        <div class="text-muted">
+            Approved hours with no open flag go straight to a payroll summary and a draft invoice per project.
+            Nothing is retyped.
+        </div>
+    </div>
+
+    <form method="get" class="d-flex gap-2 align-items-end">
+        <div>
+            <label for="from" class="form-label small mb-0">From</label>
+            <input type="date" id="from" name="from" value="@fromText" class="form-control form-control-sm" />
+        </div>
+        <div>
+            <label for="to" class="form-label small mb-0">To</label>
+            <input type="date" id="to" name="to" value="@toText" class="form-control form-control-sm" />
+        </div>
+        <button type="submit" class="btn btn-sm btn-outline-secondary">Show period</button>
+    </form>
+</div>
+
+@if (!Model.HasPeriod)
+{
+    <div class="tc-panel p-3">
+        No hours have been approved yet, so there is nothing to export.
+        Approve hours on the <a asp-page="/Check">Check</a> screen, or load the sample week from <a asp-page="/Index">Home</a>.
+    </div>
+}
+else
+{
+    <div class="tc-tiles mb-3">
+        <div class="tc-panel tc-tile">
+            <div class="tc-tile-label">Hours ready for payroll</div>
+            <div class="tc-tile-value">@Model.Payroll.Sum(row => row.TotalHours).ToString("N1") h</div>
+            <div class="tc-tile-note">@Model.Payroll.Count employees</div>
+        </div>
+        <div class="tc-panel tc-tile">
+            <div class="tc-tile-label">Ready to invoice</div>
+            <div class="tc-tile-value">@Display.Dollars(Model.Invoices.Sum(row => row.Amount))</div>
+            <div class="tc-tile-note">@Model.Invoices.Count(row => row.Hours > 0) projects, before HST</div>
+        </div>
+        <div class="tc-panel tc-tile">
+            <div class="tc-tile-label">Held back by open flags</div>
+            <div class="tc-tile-value">@Display.Dollars(Model.HeldBack.AmountHeldByFlags)</div>
+            <div class="tc-tile-note">@Display.Hours(Model.HeldBack.HoursHeldByFlags) approved hours · <a asp-page="/Check">resolve on Check</a></div>
+        </div>
+        <div class="tc-panel tc-tile">
+            <div class="tc-tile-label">Awaiting approval</div>
+            <div class="tc-tile-value">@Display.Hours(Model.HeldBack.HoursAwaitingApproval) h</div>
+            <div class="tc-tile-note">submitted, not yet approved</div>
+        </div>
+    </div>
+
+    <div class="row g-3">
+        <div class="col-xl-5">
+            <div class="d-flex align-items-center mb-1">
+                <h2 class="mb-0 me-auto">Payroll summary</h2>
+                <a class="btn btn-sm btn-primary" asp-page-handler="Payroll" asp-route-from="@fromText" asp-route-to="@toText">
+                    Download payroll summary (Excel)
+                </a>
+            </div>
+            <div class="tc-panel">
+                <table class="table table-sm table-hover tc-table">
+                    <thead>
+                        <tr>
+                            <th>No.</th>
+                            <th>Employee</th>
+                            <th class="tc-number">Project</th>
+                            <th class="tc-number">Overhead</th>
+                            <th class="tc-number">Total hours</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var row in Model.Payroll)
+                        {
+                            <tr>
+                                <td>@row.EmployeeNumber</td>
+                                <td>@row.EmployeeName</td>
+                                <td class="tc-number">@row.ProjectHours.ToString("0.00")</td>
+                                <td class="tc-number">@row.OverheadHours.ToString("0.00")</td>
+                                <td class="tc-number">@row.TotalHours.ToString("0.00")</td>
+                            </tr>
+                        }
+                    </tbody>
+                    <tfoot>
+                        <tr>
+                            <th></th>
+                            <th>Total</th>
+                            <th class="tc-number">@Model.Payroll.Sum(row => row.ProjectHours).ToString("N2")</th>
+                            <th class="tc-number">@Model.Payroll.Sum(row => row.OverheadHours).ToString("N2")</th>
+                            <th class="tc-number">@Model.Payroll.Sum(row => row.TotalHours).ToString("N2")</th>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        </div>
+
+        <div class="col-xl-7">
+            <div class="d-flex align-items-center mb-1">
+                <h2 class="mb-0 me-auto">Draft invoices</h2>
+                <span class="small text-muted">one PDF per project: hours by labor code, rates and totals</span>
+            </div>
+            <div class="tc-panel">
+                <table class="table table-sm table-hover tc-table">
+                    <thead>
+                        <tr>
+                            <th>Project</th>
+                            <th>Client</th>
+                            <th>Project manager</th>
+                            <th class="tc-number">Hours</th>
+                            <th class="tc-number">Amount</th>
+                            <th class="tc-number">Held back</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var row in Model.Invoices)
+                        {
+                            <tr>
+                                <td><span class="text-nowrap fw-semibold">@row.ProjectNumber</span> @row.ProjectName</td>
+                                <td>@row.ClientName</td>
+                                <td class="text-nowrap">@row.ProjectManagerName</td>
+                                <td class="tc-number">@row.Hours.ToString("0.00")</td>
+                                <td class="tc-number">@Display.Dollars(row.Amount)</td>
+                                <td class="tc-number @(row.HeldAmount > 0 ? "tc-attention" : "")">
+                                    @(row.HeldAmount > 0 ? Display.Dollars(row.HeldAmount) : "")
+                                </td>
+                                <td class="text-end text-nowrap">
+                                    @if (row.Hours > 0)
+                                    {
+                                        <a class="btn btn-outline-primary tc-row-button" asp-page-handler="Invoice"
+                                           asp-route-projectId="@row.ProjectId" asp-route-from="@fromText" asp-route-to="@toText">
+                                            Draft invoice (PDF)
+                                        </a>
+                                    }
+                                    else
+                                    {
+                                        <span class="small text-muted">nothing approved yet</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                    <tfoot>
+                        <tr>
+                            <th colspan="3">Total</th>
+                            <th class="tc-number">@Model.Invoices.Sum(row => row.Hours).ToString("N2")</th>
+                            <th class="tc-number">@Display.Dollars(Model.Invoices.Sum(row => row.Amount))</th>
+                            <th class="tc-number">@Display.Dollars(Model.Invoices.Sum(row => row.HeldAmount))</th>
+                            <th></th>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+            <div class="small text-muted mt-1">
+                Held back = hours in this period that are still waiting for approval or have an open flag.
+                They are left off the draft invoice and noted on it.
+            </div>
+        </div>
+    </div>
+}

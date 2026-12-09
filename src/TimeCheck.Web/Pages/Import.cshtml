@@ -1,0 +1,144 @@
+@page
+@using TimeCheck.Web.Import
+@using TimeCheck.Web.Shared
+@model ImportModel
+@{
+    ViewData["Title"] = "Import";
+}
+
+<h1 class="mb-0">Import</h1>
+<div class="text-muted mb-3">
+    Bring in timesheet lines that were entered somewhere else. They join the same pipeline as every other hour:
+    audited on arrival, then approved and exported.
+</div>
+
+@if (Model.Problem != null)
+{
+    <div class="alert alert-danger py-2">@Model.Problem</div>
+}
+
+@if (Model.Result != null)
+{
+    var result = Model.Result;
+
+    <div class="tc-panel p-3 mb-3">
+        <h2 class="mb-2">Result for @result.SourceDescription</h2>
+
+        <div class="tc-tiles mb-2">
+            <div class="tc-tile tc-panel">
+                <div class="tc-tile-label">Rows in the file</div>
+                <div class="tc-tile-value">@result.RowsRead</div>
+                <div class="tc-tile-note">not counting the header row</div>
+            </div>
+            <div class="tc-tile tc-panel">
+                <div class="tc-tile-label">Imported</div>
+                <div class="tc-tile-value">@result.RowsImported</div>
+                <div class="tc-tile-note">@Display.Hours(result.HoursImported) hours, saved as submitted</div>
+            </div>
+            <div class="tc-tile tc-panel">
+                <div class="tc-tile-label">Flagged by the audit</div>
+                <div class="tc-tile-value @(result.FlagsRaised > 0 ? "tc-attention" : "")">@result.FlagsRaised</div>
+                <div class="tc-tile-note">
+                    @if (result.FlagsRaised > 0)
+                    {
+                        <a asp-page="/Check">review on Check</a>
+                    }
+                    else
+                    {
+                        <span>nothing suspicious found</span>
+                    }
+                </div>
+            </div>
+            <div class="tc-tile tc-panel">
+                <div class="tc-tile-label">Rejected</div>
+                <div class="tc-tile-value @(result.Rejected.Count > 0 ? "tc-attention" : "")">@result.Rejected.Count</div>
+                <div class="tc-tile-note">could not be stored; listed below</div>
+            </div>
+        </div>
+
+        @if (result.Rejected.Count > 0)
+        {
+            <table class="table table-sm tc-table">
+                <thead>
+                    <tr>
+                        <th class="tc-number">Row</th>
+                        <th>Employee · project · date · hours</th>
+                        <th>Why it was not imported</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in result.Rejected)
+                    {
+                        <tr>
+                            <td class="tc-number">@row.RowNumber</td>
+                            <td>@row.Summary</td>
+                            <td>@row.Reason</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+}
+
+<div class="row g-3">
+    <div class="col-lg-5">
+        <div class="tc-panel p-3 h-100">
+            <h2 class="mb-2">Upload a CSV file</h2>
+
+            <form method="post" enctype="multipart/form-data" class="d-flex gap-2 mb-2">
+                <input type="file" name="csvFile" accept=".csv,text/csv" class="form-control form-control-sm" />
+                <button type="submit" class="btn btn-sm btn-primary text-nowrap">Import</button>
+            </form>
+
+            <a asp-page-handler="Sample">Download a sample CSV for the loaded data</a>
+            <div class="small text-muted mt-1">
+                The sample has five ordinary lines, one repeated line, one line on a closed phase,
+                and two rows that cannot be stored. Importing it shows all three outcomes.
+            </div>
+
+            <h2 class="mt-3 mb-1">What happens to each row</h2>
+            <ol class="mb-0 ps-3">
+                <li>A row that cannot be stored (unknown project, bad date, impossible hours) is rejected and listed with the reason.</li>
+                <li>Every other row is saved as a submitted timesheet line.</li>
+                <li>The audit runs. Suspicious lines, such as a duplicate, are flagged on the Check screen.</li>
+            </ol>
+            <div class="small text-muted mt-2">
+                Importing the same file twice brings the lines in twice, and the audit flags the second copy as duplicates.
+                Limit: @TimesheetImporter.MaxRows.ToString("N0") rows, 2 MB.
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-7">
+        <div class="tc-panel p-3 h-100">
+            <h2 class="mb-2">Expected columns</h2>
+            <table class="table table-sm tc-table">
+                <thead>
+                    <tr>
+                        <th>Column</th>
+                        <th>Required</th>
+                        <th>Example</th>
+                        <th>Notes</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr><td>EmployeeNumber</td><td>Yes</td><td>1012</td><td>Must be an employee on file.</td></tr>
+                    <tr><td>ProjectNumber</td><td>Yes</td><td>25-041</td><td>Must be a project on file.</td></tr>
+                    <tr><td>PhaseCode</td><td>Yes</td><td>02</td><td>A phase of that project. Keep the leading zero.</td></tr>
+                    <tr><td>TaskCode</td><td>Yes</td><td>010</td><td>A task of that phase. Keep the leading zero.</td></tr>
+                    <tr><td>LaborCode</td><td>Yes</td><td>EIT</td><td>The labor code the hours are billed under.</td></tr>
+                    <tr><td>WorkDate</td><td>Yes</td><td>2026-12-05</td><td>Year-month-day.</td></tr>
+                    <tr><td>Hours</td><td>Yes</td><td>2.5</td><td>More than 0, no more than 24.</td></tr>
+                    <tr><td>Comment</td><td>Yes</td><td>Site review</td><td>May be left empty. Put quotes around a comment that contains a comma.</td></tr>
+                    <tr><td>EnteredAt</td><td>No</td><td>2026-12-05 16:30</td><td>When the line was entered. Left out, the time of import is used.</td></tr>
+                </tbody>
+            </table>
+            <div class="small text-muted mt-2">
+                The first row must hold the column names. Columns can be in any order.
+                The importer reads rows through one small interface (<code>ITimesheetSource</code>), and a CSV file is the only
+                source in this prototype. It does not connect to Deltek Vantagepoint or any other system.
+            </div>
+        </div>
+    </div>
+</div>

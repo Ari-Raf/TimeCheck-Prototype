@@ -1,0 +1,174 @@
+@page
+@using TimeCheck.Web.Shared
+@model IndexModel
+@{
+    ViewData["Title"] = "Home";
+    var summary = Model.Summary;
+}
+
+<div class="d-flex flex-wrap align-items-end gap-3 mb-3">
+    <div class="me-auto">
+        <h1 class="mb-0">TimeCheck</h1>
+        <div class="text-muted">
+            Project hours, from timesheet to draft invoice, with an audit in the middle.
+        </div>
+    </div>
+
+    <form method="post" asp-page-handler="LoadSample" class="tc-loading-form">
+        <button type="submit" class="btn btn-primary">Load sample week</button>
+        <span class="tc-loading-note text-muted small ms-2" hidden>Loading, about ten seconds...</span>
+    </form>
+</div>
+
+@if (Model.Message != null)
+{
+    <div class="alert alert-success py-2">@Model.Message</div>
+}
+
+@if (Model.DatabaseProblem != null)
+{
+    <div class="alert alert-warning">
+        <strong>The database could not be reached.</strong>
+        Check that SQL Server is running and the connection string is set (see the readme), then click "Load sample week".
+        <div class="small text-muted mt-1">@Model.DatabaseProblem</div>
+    </div>
+}
+else if (summary == null)
+{
+    <div class="alert alert-info">
+        <strong>No data yet.</strong>
+        Click "Load sample week" to load an invented engineering firm: 25 employees, 30 projects and eight weeks of timesheets.
+    </div>
+}
+
+<div class="tc-stages mb-4">
+    <a class="tc-panel tc-stage" asp-page="/Capture">
+        <div class="mb-1">
+            <span class="tc-stage-number">1</span>
+            <span class="tc-stage-name">Capture</span>
+        </div>
+        <div>
+            Each weekly timesheet is pre-filled from calendar events and project
+            assignments. Staff confirm their hours instead of typing them from memory.
+        </div>
+        @if (summary != null)
+        {
+            <div class="tc-stage-figure">
+                @summary.TimesheetsWithSuggestions timesheets pre-filled ·
+                @Display.Hours(summary.SuggestedHours) hours waiting to be confirmed
+            </div>
+        }
+    </a>
+    <a class="tc-panel tc-stage" asp-page="/Check">
+        <div class="mb-1">
+            <span class="tc-stage-number">2</span>
+            <span class="tc-stage-name">Check</span>
+        </div>
+        <div>
+            Submitted hours are audited automatically. Anything that looks wrong is
+            flagged for the project manager, with the dollars at risk.
+        </div>
+        @if (summary != null)
+        {
+            <div class="tc-stage-figure">
+                @summary.OpenFlags.ToString("N0") open flags ·
+                @Display.Dollars(summary.BillingAtRisk) of billing at risk
+            </div>
+        }
+    </a>
+    <a class="tc-panel tc-stage" asp-page="/Export">
+        <div class="mb-1">
+            <span class="tc-stage-number">3</span>
+            <span class="tc-stage-name">Export</span>
+        </div>
+        <div>
+            Approved hours with no open flag become a payroll summary per employee
+            and a draft invoice per project.
+        </div>
+        @if (summary != null)
+        {
+            <div class="tc-stage-figure">
+                @Display.Hours(summary.HoursReadyToExport) hours ready for payroll ·
+                @Display.Dollars(summary.AmountReadyToInvoice) ready to invoice
+            </div>
+        }
+    </a>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-lg-7">
+        <h2>The 40-second overview</h2>
+        <div class="tc-panel p-2">
+            @* A plain HTML video player. The file is in wwwroot/video.
+               The address is written with Url.Content on purpose. Written as
+               src="~/video/..." it is rewritten to a build-stamped address
+               (timecheck-overview.abc123.mp4) that only MapStaticAssets can
+               answer, and when tested that stopped the video part way through.
+               Url.Content keeps the file's real name, so UseStaticFiles in
+               Program.cs serves it. *@
+            <video class="tc-video" controls preload="metadata" poster="@Url.Content("~/video/timecheck-overview-poster.jpg")">
+                <source src="@Url.Content("~/video/timecheck-overview.mp4")" type="video/mp4" />
+                Your browser cannot play this video. The file is wwwroot/video/timecheck-overview.mp4.
+            </video>
+        </div>
+        <p class="small text-muted mt-2 mb-0">
+            Has sound. Every screen and figure in it was captured from this site running on the sample data.
+        </p>
+    </div>
+
+    <div class="col-lg-5">
+        <h2>Follow one week through</h2>
+        <div class="tc-panel p-3 mb-3">
+            <ol class="mb-0 ps-3 tc-steps">
+                <li>
+                    <a asp-page="/Capture">Open Capture</a> and pick an employee. Their week is already filled in
+                    from their calendar and their project assignments. Click <strong>Confirm whole week</strong>.
+                </li>
+                <li>
+                    <a asp-page="/Check">Open Check</a>. The audit has already run. Each flag says what looks wrong and
+                    what it would cost on an invoice. <strong>Fix</strong> sends the hours back to the employee,
+                    <strong>Dismiss</strong> accepts them.
+                </li>
+                <li>
+                    Still on Check, click <strong>Approve unflagged hours</strong>. Everything that passed the audit is approved in one step.
+                </li>
+                <li>
+                    <a asp-page="/Export">Open Export</a>. Download the payroll summary (Excel) and a draft invoice (PDF)
+                    for any project. Flagged hours are left off until someone resolves them.
+                </li>
+            </ol>
+            <div class="small text-muted mt-2">
+                Hours kept in another system can come in through <a asp-page="/Import">Import</a> and go through the same audit.
+            </div>
+        </div>
+
+        @if (summary != null)
+        {
+            <h2>What is loaded</h2>
+            <div class="tc-panel">
+                <table class="table table-sm tc-table">
+                    <tbody>
+                        <tr>
+                            <td>Sample week</td>
+                            <td class="tc-number text-nowrap">
+                                @if (summary.SampleWeekStart != null)
+                                {
+                                    <text>@Display.ShortDate(summary.SampleWeekStart.Value) to @Display.Date(summary.SampleWeekStart.Value.AddDays(6))</text>
+                                }
+                            </td>
+                        </tr>
+                        <tr><td>Employees</td><td class="tc-number">@summary.Employees.ToString("N0")</td></tr>
+                        <tr><td>Client projects</td><td class="tc-number">@summary.ClientProjects.ToString("N0")</td></tr>
+                        <tr><td>Timesheet lines (eight weeks of history plus the sample week)</td><td class="tc-number">@summary.TimesheetLines.ToString("N0")</td></tr>
+                        <tr><td>Calendar events</td><td class="tc-number">@summary.CalendarEvents.ToString("N0")</td></tr>
+                        <tr><td>Mistakes planted for the audit to find</td><td class="tc-number">@summary.PlantedMistakes.ToString("N0")</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <p class="small text-muted mt-2 mb-0">
+                Everything here is invented: the firm, the people, the clients and the hours.
+                "Load sample week" puts it all back to this starting point, so nothing you click can break the demo.
+            </p>
+        }
+    </div>
+</div>

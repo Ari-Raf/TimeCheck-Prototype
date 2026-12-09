@@ -1,0 +1,359 @@
+@page
+@using TimeCheck.Web.Shared
+@model CaptureModel
+@{
+    ViewData["Title"] = "Capture";
+    var week = Model.Timesheet;
+    var weekValue = Display.IsoDate(Model.WeekStart);
+    var selectedEmployee = Model.Employees.FirstOrDefault(person => person.EmployeeId == Model.Employee);
+    var dayNames = new[] { "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun" };
+    var dayTotals = week.DayTotals;
+}
+
+<div class="d-flex flex-wrap align-items-end gap-3 mb-2">
+    <div class="me-auto">
+        <h1 class="mb-0">Capture</h1>
+        <div class="text-muted">
+            The week is pre-filled from the calendar and project assignments.
+            Confirm what is right, edit what is not.
+        </div>
+    </div>
+
+    @* Choosing an employee reloads the page for that person, keeping the week. *@
+    <form method="get" class="d-flex gap-2 align-items-end">
+        <input type="hidden" name="week" value="@weekValue" />
+        <div>
+            <label for="employee" class="form-label small mb-0">Employee</label>
+            <select id="employee" name="employee" class="form-select form-select-sm" onchange="this.form.submit()">
+                @foreach (var person in Model.Employees)
+                {
+                    <option value="@person.EmployeeId" selected="@(person.EmployeeId == Model.Employee)">@person.Name, @person.Title</option>
+                }
+            </select>
+        </div>
+    </form>
+
+    <div class="btn-group btn-group-sm" role="group" aria-label="Week">
+        <a class="btn btn-outline-secondary" asp-page="/Capture" asp-route-employee="@Model.Employee"
+           asp-route-week="@Display.IsoDate(Model.WeekStart.AddDays(-7))">&lsaquo; Previous</a>
+        <span class="btn btn-outline-secondary disabled tc-week-label">
+            @Display.ShortDate(Model.WeekStart) to @Display.Date(Model.WeekStart.AddDays(6))
+        </span>
+        <a class="btn btn-outline-secondary" asp-page="/Capture" asp-route-employee="@Model.Employee"
+           asp-route-week="@Display.IsoDate(Model.WeekStart.AddDays(7))">Next &rsaquo;</a>
+    </div>
+</div>
+
+@if (Model.Message != null)
+{
+    <div class="alert alert-success py-2">@Model.Message</div>
+}
+@if (Model.Problem != null)
+{
+    <div class="alert alert-warning py-2">@Model.Problem</div>
+}
+
+@if (selectedEmployee == null)
+{
+    <div class="alert alert-info">No employees yet. Go to <a asp-page="/Index">Home</a> and click "Load sample week".</div>
+}
+else
+{
+    <div class="d-flex flex-wrap align-items-center gap-3 mb-2">
+        <div class="me-auto">
+            <strong>@Display.Hours(week.TotalHours) hours</strong> this week:
+            @Display.Hours(week.DraftHours) waiting to be confirmed,
+            @Display.Hours(week.ConfirmedHours) confirmed.
+            <span class="ms-2 small">
+                <span class="tc-key tc-key-suggested"></span> Suggested or added by hand
+                <span class="tc-key tc-key-sentback ms-2"></span> Sent back by a project manager
+            </span>
+        </div>
+
+        <form method="post" class="d-flex gap-2">
+            <button type="submit" class="btn btn-sm btn-outline-secondary"
+                    asp-page-handler="Refresh" asp-route-employee="@Model.Employee" asp-route-week="@weekValue"
+                    title="Pre-fill this week again from the calendar and last week's timesheet">
+                Refresh suggestions
+            </button>
+            <button type="submit" class="btn btn-sm btn-primary"
+                    asp-page-handler="ConfirmWeek" asp-route-employee="@Model.Employee" asp-route-week="@weekValue"
+                    disabled="@(week.DraftHours == 0)">
+                Confirm whole week
+            </button>
+        </form>
+    </div>
+
+    <div class="tc-panel mb-3">
+        <table class="table table-sm tc-table tc-timesheet">
+            <thead>
+                <tr>
+                    <th>Project</th>
+                    <th>Phase</th>
+                    <th>Task</th>
+                    <th>Labor code</th>
+                    @for (var day = 0; day < 7; day++)
+                    {
+                        <th class="tc-number tc-day">@dayNames[day] @Model.WeekStart.AddDays(day).Day</th>
+                    }
+                    <th class="tc-number">Total</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (week.Rows.Count == 0)
+                {
+                    <tr>
+                        <td colspan="13" class="text-muted py-3">
+                            No hours for this week yet. "Refresh suggestions" pre-fills it from the calendar and last week's timesheet.
+                        </td>
+                    </tr>
+                }
+
+                @for (var rowNumber = 0; rowNumber < week.Rows.Count; rowNumber++)
+                {
+                    var row = week.Rows[rowNumber];
+                    var formId = "row-form-" + rowNumber;
+                    var rowClass = row.SentBack ? "tc-row-sentback" : row.NeedsConfirming ? "tc-row-suggested" : "";
+
+                    <tr class="@rowClass">
+                        <td><span class="fw-semibold text-nowrap">@row.ProjectNumber</span> @row.ProjectName</td>
+                        <td>@row.PhaseCode @row.PhaseName</td>
+                        <td>@row.TaskCode @row.TaskName</td>
+                        <td>@row.LaborCode</td>
+
+                        @for (var day = 0; day < 7; day++)
+                        {
+                            var cell = row.Cells[day];
+                            // Hours already submitted are locked. A day can be typed into
+                            // when it holds draft hours or nothing at all.
+                            var canEdit = row.NeedsConfirming && (cell.HasDraft || cell.ConfirmedHours == 0);
+
+                            <td class="tc-number tc-day" title="@string.Join("; ", cell.Comments)">
+                                <span class="tc-view">@(cell.TotalHours > 0 ? Display.Hours(cell.TotalHours) : "")</span>
+
+                                @if (row.NeedsConfirming)
+                                {
+                                    @* Every day posts a value named "hours", so the site always receives seven, Monday first. *@
+                                    if (canEdit)
+                                    {
+                                        <span class="tc-edit">
+                                            @if (cell.ConfirmedHours > 0)
+                                            {
+                                                <span class="small text-muted">@Display.Hours(cell.ConfirmedHours) +</span>
+                                            }
+                                            <input type="number" name="hours" form="@formId" class="tc-hours-input"
+                                                   min="0" max="24" step="0.25"
+                                                   value="@(cell.HasDraft ? Display.Hours(cell.DraftHours) : "")"
+                                                   aria-label="@dayNames[day] hours" />
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <span class="tc-edit">@Display.Hours(cell.TotalHours)</span>
+                                        <input type="hidden" name="hours" form="@formId" value="" />
+                                    }
+                                }
+                            </td>
+                        }
+
+                        <td class="tc-number fw-semibold">@Display.Hours(row.TotalHours)</td>
+
+                        <td class="text-nowrap text-end">
+                            @if (row.NeedsConfirming)
+                            {
+                                <form method="post" id="@formId" class="d-inline">
+                                    <input type="hidden" name="ProjectId" value="@row.ProjectId" />
+                                    <input type="hidden" name="PhaseId" value="@row.PhaseId" />
+                                    <input type="hidden" name="TaskId" value="@row.TaskId" />
+                                    <input type="hidden" name="LaborCodeId" value="@row.LaborCodeId" />
+
+                                    <span class="tc-view">
+                                        @if (row.SentBack)
+                                        {
+                                            <span class="badge tc-badge-sentback" title="@row.SentBackReason">Sent back</span>
+                                        }
+                                        @if (row.SuggestedFromCalendar)
+                                        {
+                                            <span class="badge tc-badge-suggested" title="Suggested from a calendar event">Calendar</span>
+                                        }
+                                        @if (row.SuggestedFromAssignment)
+                                        {
+                                            <span class="badge tc-badge-suggested" title="Suggested from your project assignments and last week's timesheet">Assignment</span>
+                                        }
+                                        @if (row.AddedByHand)
+                                        {
+                                            <span class="badge tc-badge-suggested" title="Added with &quot;Add a row&quot; and not confirmed yet">Added by hand</span>
+                                        }
+                                        <button type="submit" class="btn btn-sm btn-primary tc-row-button"
+                                                asp-page-handler="ConfirmRow" asp-route-employee="@Model.Employee" asp-route-week="@weekValue">
+                                            Confirm
+                                        </button>
+                                        <button type="button" class="btn btn-sm btn-outline-secondary tc-row-button tc-edit-button">
+                                            Edit
+                                        </button>
+                                    </span>
+
+                                    <span class="tc-edit">
+                                        <button type="submit" class="btn btn-sm btn-primary tc-row-button"
+                                                asp-page-handler="SaveRow" asp-route-employee="@Model.Employee" asp-route-week="@weekValue">
+                                            Save
+                                        </button>
+                                        <button type="button" class="btn btn-sm btn-outline-secondary tc-row-button tc-cancel-button">
+                                            Cancel
+                                        </button>
+                                    </span>
+                                </form>
+                            }
+                            else
+                            {
+                                <span class="small text-muted">@(row.AllApproved ? "Approved" : "Submitted")</span>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+            @if (week.Rows.Count > 0)
+            {
+                <tfoot>
+                    <tr>
+                        <th colspan="4">Total</th>
+                        @for (var day = 0; day < 7; day++)
+                        {
+                            <th class="tc-number tc-day">@(dayTotals[day] > 0 ? Display.Hours(dayTotals[day]) : "")</th>
+                        }
+                        <th class="tc-number">@Display.Hours(week.TotalHours)</th>
+                        <th></th>
+                    </tr>
+                </tfoot>
+            }
+        </table>
+    </div>
+
+    @* Add a row: hours the pre-fill did not suggest. One form, posted to
+       OnPostAddRowAsync. The picker groups the tasks under their project. *@
+    <h2 id="add-row">Add a row</h2>
+    <div class="tc-panel p-2 mb-3">
+        <form method="post" class="tc-add-row"
+              asp-page-handler="AddRow" asp-route-employee="@Model.Employee" asp-route-week="@weekValue">
+            <div class="tc-add-row-task">
+                <label for="new-task" class="form-label small mb-0">Project, phase and task</label>
+                <select id="new-task" name="taskId" class="form-select form-select-sm" required>
+                    <option value="">Choose...</option>
+                    @foreach (var project in Model.AddableTasks.GroupBy(task => task.ProjectLabel))
+                    {
+                        <optgroup label="@project.Key">
+                            @foreach (var task in project)
+                            {
+                                <option value="@task.TaskId">@task.TaskLabel</option>
+                            }
+                        </optgroup>
+                    }
+                </select>
+            </div>
+
+            @for (var day = 0; day < 7; day++)
+            {
+                <div>
+                    <label for="new-hours-@day" class="form-label small mb-0">@dayNames[day] @Model.WeekStart.AddDays(day).Day</label>
+                    <input type="number" id="new-hours-@day" name="newHours" class="tc-hours-input d-block"
+                           min="0" max="24" step="0.25" />
+                </div>
+            }
+
+            <div class="tc-add-row-comment">
+                <label for="new-comment" class="form-label small mb-0">Comment</label>
+                <input type="text" id="new-comment" name="comment" class="form-control form-control-sm"
+                       maxlength="400" placeholder="What was done" />
+            </div>
+
+            <button type="submit" class="btn btn-sm btn-primary text-nowrap">Add row</button>
+        </form>
+
+        <div class="small text-muted mt-2">
+            The row is added as a draft and is audited when you confirm it.
+            @if (Model.AllProjects)
+            {
+                <span>
+                    Every open project is listed.
+                    <a asp-page="/Capture" asp-route-employee="@Model.Employee" asp-route-week="@weekValue" asp-fragment="add-row">Show only my projects</a>.
+                </span>
+            }
+            else
+            {
+                <span>
+                    Only projects @selectedEmployee.Name is assigned to are listed, with General Office and Time Off.
+                    <a asp-page="/Capture" asp-route-employee="@Model.Employee" asp-route-week="@weekValue"
+                       asp-route-allProjects="true" asp-fragment="add-row">Show every open project</a>.
+                </span>
+            }
+        </div>
+    </div>
+
+    <div class="row g-3">
+        <div class="col-lg-7">
+            <h2>Calendar this week</h2>
+            <div class="tc-panel">
+                <table class="table table-sm tc-table">
+                    <thead>
+                        <tr>
+                            <th>Day</th>
+                            <th>Time</th>
+                            <th>Event</th>
+                            <th>Project</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (Model.CalendarEvents.Count == 0)
+                        {
+                            <tr><td colspan="4" class="text-muted">No calendar events this week.</td></tr>
+                        }
+                        @foreach (var calendarEvent in Model.CalendarEvents)
+                        {
+                            <tr>
+                                <td class="text-nowrap">@calendarEvent.StartsAt.ToString("ddd MMM d", System.Globalization.CultureInfo.InvariantCulture)</td>
+                                <td class="text-nowrap">@calendarEvent.StartsAt.ToString("H:mm") to @calendarEvent.EndsAt.ToString("H:mm")</td>
+                                <td>@calendarEvent.Subject</td>
+                                <td>
+                                    @if (calendarEvent.ProjectNumber != null)
+                                    {
+                                        <span class="fw-semibold">@calendarEvent.ProjectNumber</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted small">no project number, not suggested</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="col-lg-5">
+            <h2>Add calendar events</h2>
+            <div class="tc-panel p-2">
+                <p class="mb-2">
+                    Upload an .ics file exported from Outlook, Google Calendar or Apple Calendar.
+                    Events whose subject includes a project number (for example <strong>25-019 Site meeting</strong>)
+                    become suggested hours on that project.
+                </p>
+                <form method="post" enctype="multipart/form-data" class="d-flex gap-2 align-items-center"
+                      asp-page-handler="UploadCalendar" asp-route-employee="@Model.Employee" asp-route-week="@weekValue">
+                    <input type="file" name="calendarFile" accept=".ics,text/calendar" class="form-control form-control-sm" required />
+                    <button type="submit" class="btn btn-sm btn-primary text-nowrap">Upload .ics</button>
+                </form>
+                <div class="small mt-2">
+                    Nothing to upload?
+                    <a asp-page="/Capture" asp-page-handler="SampleCalendar" asp-route-employee="@Model.Employee" asp-route-week="@weekValue">Download a sample .ics for this week</a>,
+                    then upload it here.
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@section Scripts {
+    <script src="~/js/capture.js" asp-append-version="true"></script>
+}

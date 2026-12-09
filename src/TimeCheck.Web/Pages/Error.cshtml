@@ -1,0 +1,13 @@
+﻿@page
+@model ErrorModel
+@{
+    ViewData["Title"] = "Error";
+}
+
+<h1>Something went wrong</h1>
+<p>TimeCheck could not finish that request. Go back to <a asp-page="/Index">Home</a> and try again.</p>
+
+@if (Model.ShowRequestId)
+{
+    <p class="small text-muted">Request ID: <code>@Model.RequestId</code></p>
+}

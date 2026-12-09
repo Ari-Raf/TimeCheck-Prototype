@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] - TimeCheck</title>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+</head>
+<body>
+    @{
+        // Used to highlight the current screen in the navigation bar.
+        var currentPage = ViewContext.RouteData.Values["page"]?.ToString();
+    }
+    <header>
+        <nav class="navbar navbar-expand navbar-dark tc-navbar py-1">
+            <div class="container-fluid">
+                <a class="navbar-brand fw-semibold" asp-page="/Index">TimeCheck</a>
+                <ul class="navbar-nav me-auto">
+                    <li class="nav-item">
+                        <a class="nav-link @(currentPage == "/Index" ? "active" : "")" asp-page="/Index">Home</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link @(currentPage == "/Capture" ? "active" : "")" asp-page="/Capture">1 Capture</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link @(currentPage == "/Check" ? "active" : "")" asp-page="/Check">2 Check</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link @(currentPage == "/Export" ? "active" : "")" asp-page="/Export">3 Export</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link @(currentPage == "/Import" ? "active" : "")" asp-page="/Import">Import</a>
+                    </li>
+                </ul>
+                <span class="navbar-text small d-none d-md-inline">Prototype &middot; synthetic data</span>
+            </div>
+        </nav>
+    </header>
+
+    <main role="main" class="container-fluid py-3">
+        @RenderBody()
+    </main>
+
+    <footer class="container-fluid tc-footer small text-muted py-2">
+        TimeCheck is a prototype running on synthetic data. It is not connected to Deltek Vantagepoint.
+    </footer>
+
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="~/js/site.js" asp-append-version="true"></script>
+
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

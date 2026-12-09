@@ -1,0 +1,240 @@
+@page
+@using TimeCheck.Web.Shared
+@model CheckModel
+@{
+    ViewData["Title"] = "Check";
+    var selectedManager = Model.ProjectManagers.FirstOrDefault(pm => pm.EmployeeId == Model.Pm);
+}
+
+<div class="d-flex flex-wrap align-items-end gap-3 mb-2">
+    <div class="me-auto">
+        <h1 class="mb-0">Check</h1>
+        <div class="text-muted">
+            Every submitted hour is audited before it can reach an invoice.
+            Fix sends the hours back to the employee. Dismiss accepts them as entered.
+        </div>
+    </div>
+
+    @* The pickers are a GET form: choosing a value reloads the page with it in the address bar. *@
+    <form method="get" class="d-flex gap-2 align-items-end">
+        <div>
+            <label for="pm" class="form-label small mb-0">Project manager</label>
+            <select id="pm" name="pm" class="form-select form-select-sm" onchange="this.form.submit()">
+                <option value="">All project managers</option>
+                @foreach (var manager in Model.ProjectManagers)
+                {
+                    <option value="@manager.EmployeeId" selected="@(manager.EmployeeId == Model.Pm)">@manager.Name</option>
+                }
+            </select>
+        </div>
+        <div>
+            <label for="rule" class="form-label small mb-0">Rule</label>
+            <select id="rule" name="rule" class="form-select form-select-sm" onchange="this.form.submit()">
+                <option value="">All rules</option>
+                @foreach (var rule in Model.FlagsByRule)
+                {
+                    <option value="@rule.RuleCode" selected="@(rule.RuleCode == Model.Rule)">@Display.RuleName(rule.RuleCode) (@rule.OpenFlags)</option>
+                }
+            </select>
+        </div>
+    </form>
+
+    <form method="post" class="d-flex gap-2">
+        <button type="submit" class="btn btn-sm btn-outline-secondary"
+                asp-page-handler="RunAudit" asp-route-pm="@Model.Pm" asp-route-rule="@Model.Rule">
+            Run audit
+        </button>
+        <button type="submit" class="btn btn-sm btn-primary"
+                asp-page-handler="Approve" asp-route-pm="@Model.Pm" asp-route-rule="@Model.Rule"
+                title="Approve every submitted line that has no open flag">
+            Approve unflagged hours
+        </button>
+    </form>
+</div>
+
+@if (Model.Message != null)
+{
+    <div class="alert alert-success py-2">
+        @Model.Message
+        @if (Model.SentBackEmployeeId != null && Model.SentBackWeek != null)
+        {
+            <a asp-page="/Capture" asp-route-employee="@Model.SentBackEmployeeId" asp-route-week="@Display.IsoDate(Model.SentBackWeek.Value)">Open that timesheet</a>
+        }
+    </div>
+}
+
+<div class="tc-tiles mb-3">
+    <div class="tc-panel tc-tile">
+        <div class="tc-tile-label">Billing at risk</div>
+        <div class="tc-tile-value">@Display.Dollars(Model.Summary.BillingAtRisk)</div>
+        <div class="tc-tile-note">held back from invoices until resolved</div>
+    </div>
+    <div class="tc-panel tc-tile">
+        <div class="tc-tile-label">Entries flagged</div>
+        <div class="tc-tile-value">@Model.Summary.EntriesFlagged.ToString("N0")</div>
+        <div class="tc-tile-note">@Model.Summary.OpenFlags.ToString("N0") open flags</div>
+    </div>
+    <div class="tc-panel tc-tile">
+        <div class="tc-tile-label">Projects affected</div>
+        <div class="tc-tile-value">@Model.Summary.ProjectsAffected.ToString("N0")</div>
+        <div class="tc-tile-note">@(selectedManager == null ? "across all project managers" : "managed by " + selectedManager.Name)</div>
+    </div>
+    <div class="tc-panel tc-tile">
+        <div class="tc-tile-label">Awaiting approval</div>
+        <div class="tc-tile-value">@Display.Hours(Model.Summary.HoursAwaitingApproval) h</div>
+        <div class="tc-tile-note">@Model.Summary.FixedFlags.ToString("N0") flags fixed · @Model.Summary.DismissedFlags.ToString("N0") dismissed so far</div>
+    </div>
+</div>
+
+<div class="row g-3 mb-3">
+    <div class="col-lg-5">
+        <div class="tc-panel p-2 h-100">
+            <h2 class="mb-1">Open flags by rule</h2>
+            @if (Model.FlagsByRule.Count == 0)
+            {
+                <div class="text-muted py-4 text-center">No open flags.</div>
+            }
+            else
+            {
+                @* One bar per rule. Each bar is about 34px tall, so the chart grows with the number of rules. *@
+                <div style="height: @(44 + Model.FlagsByRule.Count * 34)px;">
+                    <canvas id="flags-by-rule-chart"
+                            aria-label="Bar chart of open flags by audit rule. The same figures are in the scorecard table."></canvas>
+                </div>
+
+                @* The chart script reads its numbers from here, so no data is written into JavaScript code. *@
+                <script type="application/json" id="flags-by-rule-data">
+                    @Html.Raw(Json.Serialize(Model.FlagsByRule.Select(rule => new { label = Display.RuleName(rule.RuleCode), count = rule.OpenFlags })))
+                </script>
+            }
+        </div>
+    </div>
+
+    <div class="col-lg-7">
+        <div class="tc-panel p-2 h-100">
+            <h2 class="mb-1">Scorecard: rules against the planted mistakes</h2>
+            <table class="table table-sm tc-table">
+                <thead>
+                    <tr>
+                        <th>Rule</th>
+                        <th class="tc-number">Planted</th>
+                        <th class="tc-number">Caught</th>
+                        <th class="tc-number">Missed</th>
+                        <th class="tc-number">False positives</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in Model.Scorecard)
+                    {
+                        <tr>
+                            <td>@Display.RuleName(row.RuleCode)</td>
+                            <td class="tc-number">@row.Seeded</td>
+                            <td class="tc-number">@row.Caught</td>
+                            <td class="tc-number @(row.Missed > 0 ? "tc-attention" : "")">@row.Missed</td>
+                            <td class="tc-number @(row.FalsePositives > 0 ? "tc-attention" : "")">@row.FalsePositives</td>
+                        </tr>
+                    }
+                </tbody>
+                <tfoot>
+                    <tr>
+                        <th>All rules</th>
+                        <th class="tc-number">@Model.Scorecard.Sum(row => row.Seeded)</th>
+                        <th class="tc-number">@Model.Scorecard.Sum(row => row.Caught)</th>
+                        <th class="tc-number">@Model.Scorecard.Sum(row => row.Missed)</th>
+                        <th class="tc-number">@Model.Scorecard.Sum(row => row.FalsePositives)</th>
+                    </tr>
+                </tfoot>
+            </table>
+            <div class="small text-muted mt-1">
+                The sample data has known mistakes planted in it. This table shows how many each rule finds.
+                A false positive is something a rule flagged that was not planted.
+            </div>
+        </div>
+    </div>
+</div>
+
+<h2>Open flags</h2>
+
+@if (Model.FlagGroups.Count == 0)
+{
+    <div class="tc-panel p-3 text-muted">No open flags for this selection.</div>
+}
+else
+{
+    @* One form around the whole table. Each button carries its own flag number and handler. *@
+    <form method="post">
+        <div class="tc-panel">
+            <table class="table table-sm table-hover tc-table tc-flags">
+                <thead>
+                    <tr>
+                        <th>Rule</th>
+                        <th>Severity</th>
+                        <th>Employee</th>
+                        <th>Project</th>
+                        <th>Work date</th>
+                        <th class="tc-number">Hours</th>
+                        <th>Reason</th>
+                        <th class="tc-number">At risk</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var group in Model.FlagGroups)
+                    {
+                        <tr class="tc-group-row">
+                            <td colspan="9">
+                                <strong>@group.ProjectManagerName</strong>
+                                <span class="text-muted">
+                                    · @group.Flags.Count @(group.Flags.Count == 1 ? "flag" : "flags")
+                                    · @Display.Dollars(group.DollarsAtRisk) at risk
+                                </span>
+                            </td>
+                        </tr>
+
+                        @foreach (var flag in group.Flags)
+                        {
+                            <tr>
+                                <td class="text-nowrap">@Display.RuleName(flag.RuleCode)</td>
+                                <td>
+                                    <span class="badge @(flag.Severity == "High" ? "tc-severity-high" : "tc-severity-medium")">@flag.Severity</span>
+                                </td>
+                                <td class="text-nowrap">@flag.EmployeeName</td>
+                                <td>
+                                    @if (flag.ProjectNumber != null)
+                                    {
+                                        <span class="text-nowrap fw-semibold">@flag.ProjectNumber</span>
+                                        @flag.ProjectName
+                                        <div class="small text-muted">Phase @flag.PhaseCode · @flag.TaskName</div>
+                                    }
+                                </td>
+                                <td class="text-nowrap">@Display.Date(flag.WorkDate)</td>
+                                <td class="tc-number">@(flag.Hours.HasValue ? Display.Hours(flag.Hours.Value) : "")</td>
+                                <td>@flag.Reason</td>
+                                <td class="tc-number">@Display.Dollars(flag.DollarsAtRisk)</td>
+                                <td class="text-nowrap text-end">
+                                    <button type="submit" class="btn btn-sm btn-outline-primary tc-row-button"
+                                            asp-page-handler="Fix" asp-route-pm="@Model.Pm" asp-route-rule="@Model.Rule"
+                                            name="flagId" value="@flag.FlagId"
+                                            title="Send these hours back to @flag.EmployeeName to correct">
+                                        Fix
+                                    </button>
+                                    <button type="submit" class="btn btn-sm btn-outline-secondary tc-row-button"
+                                            asp-page-handler="Dismiss" asp-route-pm="@Model.Pm" asp-route-rule="@Model.Rule"
+                                            name="flagId" value="@flag.FlagId"
+                                            title="Accept these hours as entered">
+                                        Dismiss
+                                    </button>
+                                </td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+    </form>
+}
+
+@section Scripts {
+    <script src="~/lib/chartjs/chart.umd.min.js"></script>
+    <script src="~/js/check-chart.js" asp-append-version="true"></script>
+}
