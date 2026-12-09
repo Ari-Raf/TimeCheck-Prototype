@@ -1,0 +1,299 @@
+/*
+    TimeCheck styles. Bootstrap does the layout; this file only tightens it up.
+    The people using this live in Excel and Vantagepoint, so the goal is small
+    text, tight grids and little empty space.
+*/
+
+html {
+  font-size: 14px;
+}
+
+body {
+  background-color: #f3f4f6;
+  color: #1f2933;
+}
+
+.tc-navbar {
+  background-color: #1f3a5f;
+}
+
+.tc-footer {
+  border-top: 1px solid #d5d9df;
+  margin-top: 1.5rem;
+}
+
+h1 {
+  font-size: 1.4rem;
+  font-weight: 600;
+}
+
+h2 {
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+/* White box with a thin border. Used for every table and panel. */
+.tc-panel {
+  background-color: #fff;
+  border: 1px solid #d5d9df;
+  border-radius: 4px;
+}
+
+/* ---------- Home: the three pipeline stages ---------- */
+
+.tc-stages {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.75rem;
+}
+
+.tc-stage {
+  display: block;
+  padding: 0.75rem 1rem;
+  border-top: 3px solid #1f3a5f;
+  color: inherit;
+  text-decoration: none;
+}
+
+.tc-stage:hover {
+  border-color: #257de0;
+  color: inherit;
+}
+
+.tc-stage-number {
+  display: inline-block;
+  width: 1.6rem;
+  height: 1.6rem;
+  line-height: 1.6rem;
+  margin-right: 0.4rem;
+  border-radius: 50%;
+  background-color: #1f3a5f;
+  color: #fff;
+  font-weight: 600;
+  text-align: center;
+}
+
+.tc-stage-name {
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+
+/* The live figure under each stage. */
+.tc-stage-figure {
+  margin-top: 0.6rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid #e3e6ea;
+  font-weight: 600;
+}
+
+/* ---------- Tables ---------- */
+
+/* Tight grid, like a spreadsheet. */
+.tc-table {
+  margin-bottom: 0;
+  font-size: 0.93rem;
+}
+
+.tc-table th {
+  background-color: #eef1f5;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.tc-table td {
+  vertical-align: middle;
+}
+
+/* Right-aligned figures whose digits line up in a column. */
+.tc-number {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A figure that needs a second look, such as a rule that missed something. */
+.tc-attention {
+  color: #b42318;
+  font-weight: 600;
+}
+
+/* Small buttons inside table rows. */
+.tc-row-button {
+  padding: 0.05rem 0.5rem;
+  font-size: 0.85rem;
+}
+
+/* ---------- Check: tiles and flags ---------- */
+
+.tc-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.75rem;
+}
+
+.tc-tile {
+  padding: 0.6rem 0.9rem;
+}
+
+.tc-tile-label {
+  font-size: 0.85rem;
+  color: #5f6b7a;
+}
+
+.tc-tile-value {
+  font-size: 1.7rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.tc-tile-note {
+  font-size: 0.82rem;
+  color: #5f6b7a;
+}
+
+/* The row that starts each project manager's block of flags. */
+.tc-group-row td {
+  background-color: #f6f7f9;
+  border-top: 2px solid #c9ced6;
+}
+
+.tc-severity-high {
+  background-color: #fde8e6;
+  color: #b42318;
+}
+
+.tc-severity-medium {
+  background-color: #fdf1d7;
+  color: #8a5a00;
+}
+
+/* ---------- Capture: the timesheet grid ---------- */
+
+.tc-timesheet .tc-day {
+  width: 4.6rem;
+}
+
+/* Rows that still need the employee are tinted so they stand out from
+   hours that are already submitted. */
+.tc-row-suggested td {
+  background-color: #eaf3fd;
+}
+
+.tc-row-sentback td {
+  background-color: #fdf1d7;
+}
+
+.tc-badge-suggested {
+  background-color: #cfe3fa;
+  color: #174a85;
+  font-weight: 500;
+}
+
+.tc-badge-sentback {
+  background-color: #f6dca0;
+  color: #6b4500;
+  font-weight: 500;
+}
+
+/* The small colour squares in the legend above the grid. */
+.tc-key {
+  display: inline-block;
+  width: 0.8rem;
+  height: 0.8rem;
+  border: 1px solid #c9ced6;
+  vertical-align: -1px;
+}
+
+.tc-key-suggested {
+  background-color: #eaf3fd;
+}
+
+.tc-key-sentback {
+  background-color: #fdf1d7;
+}
+
+/* A row is either being read or being edited. capture.js adds the class
+   "tc-editing" to the row when Edit is clicked. */
+.tc-edit {
+  display: none;
+}
+
+tr.tc-editing .tc-edit {
+  display: inline;
+}
+
+tr.tc-editing .tc-view {
+  display: none;
+}
+
+.tc-hours-input {
+  width: 3.9rem;
+  padding: 0 0.2rem;
+  border: 1px solid #9aa5b1;
+  border-radius: 3px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.tc-week-label {
+  opacity: 1 !important;
+  color: #1f2933 !important;
+  font-weight: 600;
+}
+
+/* ---------- Small screens ---------- */
+
+@media (max-width: 991px) {
+  .tc-stages,
+  .tc-tiles {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (max-width: 575px) {
+  .tc-stages,
+  .tc-tiles {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ---------- Home: the numbered walk-through ---------- */
+
+.tc-steps li {
+  margin-bottom: 0.5rem;
+}
+
+.tc-steps li:last-child {
+  margin-bottom: 0;
+}
+
+/* ---------- Home: the overview video ---------- */
+
+.tc-video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;      /* keeps its shape before the video has loaded */
+  background-color: #16304f;
+  border-radius: 3px;
+}
+
+/* The "Add a row" form on Capture: the picker, seven day boxes, the comment
+   and the button in one line, wrapping on a narrow screen. */
+.tc-add-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.5rem;
+}
+
+.tc-add-row-task {
+  flex: 2 1 20rem;
+  min-width: 0;
+}
+
+.tc-add-row-comment {
+  flex: 1 1 12rem;
+}
+
+.tc-add-row .tc-hours-input {
+  height: calc(1.5em + 0.5rem + 2px);   /* same height as the small Bootstrap boxes beside it */
+}
